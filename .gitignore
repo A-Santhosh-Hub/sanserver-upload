@@ -1,0 +1,19 @@
+# Runtime data & uploaded media (never commit user uploads or temp chunks)
+uploads/*
+!uploads/.gitkeep
+temp_chunks/*
+!temp_chunks/.gitkeep
+
+# Secrets & local runtime state (auto-generated on first run)
+.security_config.json
+*.db
+*.bak
+
+# Python / OS / IDE
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+desktop.ini

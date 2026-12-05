@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>SanServer | ALP Astrology</title>
+  <link rel="icon" href="/alpastrology.png" type="image/png">
+  <link rel="stylesheet" href="/ui/dashboard.css">
+  <script nonce="__CSP_NONCE__" src="/ui/upload.js" defer></script>
+  <script nonce="__CSP_NONCE__" src="/ui/dashboard.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M5 19 19 5M8 5h11v11"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="m2 11 10-9 10 9M5 9v12h14V9M10 21v-7h4v7"/></symbol>
+    <symbol id="i-transfer" viewBox="0 0 24 24"><path d="M3 7h17l-4-4m5 14H4l4 4M3 17l5-5m13-5-5 5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="i-device" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="1"/><path d="M12 17v4m-5 0h10"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 16v5h18v-5"/></symbol>
+    <symbol id="i-folder-up" viewBox="0 0 24 24"><path d="M22 8H3L2 21h19l1-13ZM3 8V4h7l2 2h8v2m-8 10v-7m-3 3 3-3 3 3"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7V4h7l2 2h9v2M3 8h19l-2 12H3z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v6h5M8 12h8m-8 4h6"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 5C9 2 5 2 2 3v16c4-1 7 0 10 2 3-2 6-3 10-2V3c-3-1-7-1-10 2Zm0 0v16"/></symbol>
+    <symbol id="i-storage" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 4 18 4 18 0V5M3 12c0 4 18 4 18 0"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-5-8M8 12l4 4L22 6"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5m-4 5a8 8 0 0 0 14 4l3-3m0 5v-5h-5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m10 5 7 7-7 7"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><polygon points="7,4.5 19.5,12 7,19.5" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor" stroke="none"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-cancel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-4.5-4.5L12 15l4.5-4.5M4 17v3h16v-3"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-5 4v6m4-6v6M6 7l1 13h10l1-13"/></symbol>
+    <symbol id="i-uploading" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-dasharray="14 8"/><path d="M12 16V8m-3.5 3.5L12 8l3.5 3.5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6.5v5.5c0 5 3.4 8.5 8 9.8 4.6-1.3 8-4.8 8-9.8V6.5L12 3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.1 0l2.8-2.8a5 5 0 0 0-7.1-7.1L11.2 4.7"/><path d="M14 11a5 5 0 0 0-7.1 0L4.1 13.8a5 5 0 0 0 7.1 7.1l1.6-1.6"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  </svg>
+
+  <header class="masthead">
+    <div class="masthead-inner">
+      <a class="brand" href="#home" aria-label="SanServer home">
+        <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#i-arrow-up-right"/></svg></span>
+        <span>SAN<span class="brand-red">SERVER</span></span>
+      </a>
+      <span class="platform">File Transfer Platform</span>
+      <nav class="navigation" aria-label="Main navigation">
+        <a href="#home" data-nav="home"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Home</a>
+        <a href="#transfers" data-nav="transfers"><svg class="icon" aria-hidden="true"><use href="#i-transfer"/></svg>Transfers</a>
+        <a href="#history" data-nav="history"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>History<svg class="icon nav-lock" aria-hidden="true"><use id="historyLockUse" href="#i-lock"/></svg></a>
+        <a href="#devices" data-nav="devices"><svg class="icon" aria-hidden="true"><use href="#i-device"/></svg>Devices</a>
+      </nav>
+      <details class="organization">
+        <summary><img src="/alpastrology.png" alt="" width="34" height="34">ALP Astrology<svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></summary>
+        <div class="organization-menu">
+          <strong>ALP Astrology Office</strong>
+          <a href="#transfers">Active Transfers</a>
+          <a href="#history">Upload History</a>
+          <a href="#devices">Connected Devices</a>
+          <a href="#storage">Server Storage</a>
+          <button type="button" class="menu-action" id="btnMenuAuth"><svg class="icon" aria-hidden="true"><use id="menuAuthUse" href="#i-lock"/></svg><span id="menuAuthLabel">Unlock Admin</span></button>
+        </div>
+      </details>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="hero" id="hero" aria-labelledby="homeTitle">
+      <div class="hero-copy">
+        <p class="eyebrow">Secure <span>•</span> Fast <span>•</span> Reliable</p>
+        <h1 id="homeTitle">File <em>Transfers</em></h1>
+        <p class="hero-description">Send files and folders to the ALP Astrology server.</p>
+        <div class="hero-actions">
+          <button type="button" class="action action-red" id="uploadNow"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>Upload Now</button>
+          <a class="action action-white" href="#transfers"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>View Transfers</a>
+        </div>
+      </div>
+      <img class="hero-art" src="/ui/folder-cloud.webp" alt="" width="1536" height="1024" fetchpriority="high">
+    </section>
+
+    <section class="panel invite-gate" id="inviteGate" aria-labelledby="inviteGateTitle" hidden>
+      <div class="vault-card">
+        <span class="vault-emblem" aria-hidden="true"><svg class="icon"><use href="#i-shield"/></svg></span>
+        <h1 id="inviteGateTitle">Invite-Only Upload Channel</h1>
+        <p>This ALP Astrology transfer server only accepts uploads from authorized invite links. Please open the exact invite link shared with you, or sign in with the administrator passcode.</p>
+        <div class="vault-actions">
+          <button type="button" class="button button-primary" id="btnGateUnlock"><svg class="icon" aria-hidden="true"><use href="#i-unlock"/></svg>Administrator Passcode</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="page-view panel" id="pageView" aria-labelledby="pageTitle" hidden>
+      <div class="security-bar" id="securityBar" hidden>
+        <div class="security-status">
+          <svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>
+          <div>
+            <strong>Admin Vault Unlocked</strong>
+            <span>Read-only file protection &amp; channel isolation active</span>
+          </div>
+        </div>
+        <div class="security-controls">
+          <label class="invite-toggle">
+            <input type="checkbox" id="chkInviteOnly">
+            <span>Link-Only Access</span>
+          </label>
+          <button type="button" class="button button-neutral btn-sm" id="btnCopyInvite"><svg class="icon" aria-hidden="true"><use href="#i-link"/></svg>Copy Invite Link</button>
+          <button type="button" class="button button-neutral btn-sm" id="btnRotateInvite"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>New Link</button>
+          <button type="button" class="button button-primary btn-sm" id="btnLockAdmin"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>Lock Now</button>
+        </div>
+      </div>
+      <div class="page-head">
+        <div>
+          <h1 id="pageTitle" tabindex="-1"></h1>
+          <p id="pageDescription"></p>
+        </div>
+        <div id="pageActions" class="page-actions" hidden></div>
+      </div>
+      <div class="locked-vault" id="lockedVault" hidden>
+        <span class="vault-emblem" aria-hidden="true"><svg class="icon"><use href="#i-lock"/></svg></span>
+        <h2 id="lockedVaultTitle">Passcode Required</h2>
+        <p id="lockedVaultDesc">Uploaded files and server records are private to ALP Astrology Office. External channels can upload files but cannot view or modify stored files.</p>
+        <button type="button" class="button button-primary" id="btnVaultUnlock"><svg class="icon" aria-hidden="true"><use href="#i-unlock"/></svg>Enter Passcode</button>
+      </div>
+      <search id="historyTools" class="history-tools" hidden>
+        <label for="historySearch">Search upload history</label>
+        <input id="historySearch" type="search" placeholder="Search by file or folder name" maxlength="250">
+      </search>
+      <p class="page-message" id="pageMessage" role="status" hidden></p>
+      <ul class="data-list" id="pageRecords"></ul>
+      <div class="paging" id="historyPaging" hidden>
+        <button type="button" class="button button-neutral" id="historyPrev">Previous</button>
+        <span id="historyRange"></span>
+        <button type="button" class="button button-neutral" id="historyNext">Next</button>
+      </div>
+    </section>
+
+    <div class="dashboard-grid" id="dashboardGrid">
+      <section class="card panel" id="uploader" aria-labelledby="uploaderTitle">
+        <div class="card-header panel-header">
+          <h2 id="uploaderTitle"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>Upload Files</h2>
+          <div class="header-badges">
+            <label class="visually-hidden" for="speedProfile">Upload speed profile</label>
+            <select id="speedProfile" class="speed-select" title="Upload speed &amp; stream concurrency profile">
+              <option value="turbo" selected>⚡ Turbo</option>
+              <option value="max">🚀 Max 12×</option>
+              <option value="stable">🛡 Stable</option>
+            </select>
+            <span class="live-pill" id="liveBadge" title="Real-time server sync active"><span class="live-dot" aria-hidden="true"></span><span id="liveText">Live</span></span>
+            <span class="status" id="statusPill"><span class="status-dot" id="statusDot" aria-hidden="true"></span></span>
+          </div>
+        </div>
+        <div class="card-body" id="mainBody">
+          <div class="drop-zone" id="dropZone" aria-labelledby="dropTitle">
+            <svg class="drop-emblem icon" aria-hidden="true"><use href="#i-folder-up"/></svg>
+            <p class="drop-title" id="dropTitle" aria-live="polite">Drop files or whole folders here</p>
+            <p class="drop-sub">or choose from your device</p>
+            <div class="pick-row">
+              <button type="button" class="button button-primary" id="btnPickFolder"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Select Folder</button>
+              <button type="button" class="button button-neutral" id="btnPickFiles"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>Select Files</button>
+            </div>
+          </div>
+          <input type="file" id="fileInput" multiple hidden>
+          <input type="file" id="folderInput" webkitdirectory directory multiple hidden>
+          <div class="net-warn" id="netWarn" role="status">Connection lost. SanServer is retrying automatically.</div>
+          <div class="refresh-banner" id="refreshBanner" role="status">Keep this tab open until the upload finishes.</div>
+          <div class="progress-wrap" id="progressWrap">
+            <div class="progress-header"><span class="progress-label" id="progressLabel">Upload Progress</span><span class="progress-pct" id="progressPct">0%</span></div>
+            <div class="track" aria-hidden="true"><div class="bar" id="bar"></div></div>
+          </div>
+          <div class="stats" id="stats" aria-label="Transfer statistics">
+            <div class="stat-box"><div class="stat-val" id="statSpeed">0 MB/s</div><div class="stat-lbl">Speed</div></div>
+            <div class="stat-box"><div class="stat-val" id="statETA">—</div><div class="stat-lbl">Time remaining</div></div>
+            <div class="stat-box"><div class="stat-val" id="statFiles">0/0</div><div class="stat-lbl">Files</div></div>
+            <div class="stat-box"><div class="stat-val" id="statBytes">0 B</div><div class="stat-lbl" id="statBytesLbl">Uploaded</div></div>
+          </div>
+          <section class="queue" id="queue" aria-labelledby="queueTitle">
+            <div class="queue-head">
+              <div class="file-icon" id="queueIcon" aria-hidden="true">📁</div>
+              <div class="file-details"><h3 class="file-name" id="queueTitle">Upload queue</h3><div class="file-meta" id="queueMeta"></div></div>
+              <button type="button" class="file-clear" id="fileClear" title="Clear list" aria-label="Clear upload queue">×</button>
+            </div>
+            <div class="queue-counts" id="queueCounts"></div>
+            <div class="queue-list" id="queueList"></div>
+          </section>
+          <section class="log-wrap" id="logWrap" aria-labelledby="logTitle">
+            <h3 class="log-header" id="logTitle">Activity log</h3>
+            <div class="log-box" id="logBox" tabindex="0" aria-labelledby="logTitle"></div>
+          </section>
+        </div>
+        <div class="success-screen" id="successScreen">
+          <svg class="success-circle icon" aria-hidden="true"><use href="#i-check"/></svg>
+          <h3 class="success-title">Upload complete</h3>
+          <p class="success-meta" id="successMeta"></p>
+          <button type="button" class="button button-primary" id="uploadMore"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>Upload More</button>
+        </div>
+      </section>
+
+      <div class="middle-column home-panel">
+        <section class="panel guide" aria-labelledby="guideTitle">
+          <div class="panel-header"><h2 id="guideTitle"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>Transfer Guide</h2><button type="button" class="guide-toggle" id="guideToggle" aria-label="Expand transfer guide" aria-expanded="false" aria-controls="guideItems">···</button></div>
+          <div id="guideItems">
+            <details><summary><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>Keep folders intact</summary><p>Drag in a folder or choose Select Folder to preserve nested paths.</p></details>
+            <details><summary><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Resume interrupted transfers</summary><p>Select the same items again to resume partial uploads. Completed files are skipped.</p></details>
+            <details><summary><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>Upload any file format</summary><p>Send documents, videos, RAW photos, archives, and other file types.</p></details>
+          </div>
+        </section>
+        <section class="panel recent" aria-labelledby="recentTitle">
+          <div class="panel-header"><h2 id="recentTitle"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>Recent Transfers</h2><a href="#history" class="view-all">View All<svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a></div>
+          <p class="recent-empty" id="recentMessage">Loading recent transfers…</p>
+          <ul class="data-list recent-list" id="recentList"></ul>
+        </section>
+      </div>
+
+      <div class="right-column home-panel">
+        <section class="panel storage">
+          <div class="panel-header"><h2><a href="#storage"><svg class="icon" aria-hidden="true"><use href="#i-storage"/></svg>Server Storage</a></h2><span id="storageAmount">Loading…</span></div>
+          <progress id="storageMeter" max="100" value="0" aria-label="Server disk usage"></progress>
+        </section>
+        <section class="panel overview" aria-label="Transfer overview">
+          <a class="metric metric-red" href="#transfers"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg><span><strong id="uploadCount">—</strong>Uploads</span></a>
+          <a class="metric metric-green" href="#history"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg><span><strong id="completedCount">—</strong>Completed</span></a>
+          <a class="metric metric-blue" href="#transfers"><svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg><span><strong id="activeCount">—</strong>In Progress</span></a>
+          <a class="metric metric-purple" href="#storage"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span><strong id="storageTotal">—</strong>Total Storage</span></a>
+        </section>
+      </div>
+    </div>
+
+    <div class="control-dock" id="uploadControls" data-dock-state="idle" role="group" aria-label="Upload controls">
+      <button type="button" class="action action-red dock-btn dock-start" id="btnUpload" disabled>
+        <span class="btn-emblem" aria-hidden="true"><svg class="icon" id="uploadIconSvg"><use id="uploadIconUse" href="#i-upload"/></svg></span>
+        <span id="uploadLabel">Start Upload</span>
+      </button>
+      <div class="secondary-controls">
+        <button type="button" class="action action-muted dock-btn dock-pause" id="btnPause" disabled aria-pressed="false">
+          <span class="btn-emblem" aria-hidden="true"><svg class="icon"><use id="pauseIconUse" href="#i-pause"/></svg></span>
+          <span id="pauseLabel">Pause</span>
+        </button>
+        <button type="button" class="action action-muted dock-btn dock-cancel" id="btnCancel" disabled>
+          <span class="btn-emblem" aria-hidden="true"><svg class="icon"><use id="cancelIconUse" href="#i-cancel"/></svg></span>
+          <span id="cancelLabel">Cancel</span>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="passcodeDialog" class="passcode-dialog" aria-labelledby="passcodeDialogTitle">
+    <form id="passcodeForm" method="dialog" novalidate>
+      <div class="dialog-badge" aria-hidden="true"><svg class="icon"><use href="#i-lock"/></svg></div>
+      <h1 id="passcodeDialogTitle">Enter Admin Passcode</h1>
+      <p class="dialog-subtitle" id="passcodeDialogDesc">History and uploaded server files are restricted to ALP Astrology Office.</p>
+      <div class="passcode-field-group">
+        <label for="passcodeInput">6-Digit Security Passcode</label>
+        <div class="passcode-input-wrap">
+          <input
+            id="passcodeInput"
+            name="passcode"
+            type="password"
+            inputmode="numeric"
+            autocomplete="current-password"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            enterkeyhint="done"
+            maxlength="32"
+            placeholder="••••••"
+            aria-describedby="passcodeDialogDesc passcodeError"
+            required
+          >
+          <button type="button" class="icon-btn toggle-vis" id="btnTogglePasscode" aria-pressed="false" aria-label="Show passcode">
+            <svg class="icon" aria-hidden="true"><use href="#i-eye"/></svg>
+          </button>
+        </div>
+        <p id="passcodeError" class="passcode-error" role="alert" hidden></p>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="button button-neutral" id="btnPasscodeCancel">Cancel</button>
+        <button type="submit" class="button button-primary" id="btnPasscodeSubmit">
+          <svg class="icon" aria-hidden="true"><use href="#i-unlock"/></svg>
+          <span id="passcodeSubmitLabel">Unlock History</span>
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <footer class="credits">
+    <span class="office">ALP Astrology Office</span>
+    <span>Developed by <a href="https://a-santhosh-hub.github.io/in/" target="_blank" rel="noopener noreferrer">SanStudio</a></span>
+  </footer>
+  <div class="toast" id="toast" role="status" aria-atomic="true"></div>
+</body>
+</html>
