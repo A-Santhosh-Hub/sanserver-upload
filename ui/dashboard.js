@@ -4,7 +4,7 @@
   const views = {
     home: null,
     transfers: ['Transfers', 'Monitor your unfinished uploads. Re-select the same files below to resume an interrupted transfer.'],
-    history: ['History', 'Completed files and folders securely stored on the ALP Astrology server.'],
+    history: ['Files & Downloads', 'Browse uploaded or manually pasted shoot folders and download directly to disk without zipping.'],
     devices: ['Devices', 'Browsers actively connected to SanServer in real time.'],
     storage: ['Server Storage', 'Real-time upload storage and disk capacity on the server drive.'],
   };
@@ -39,6 +39,29 @@
   const btnCopyInvite = $('btnCopyInvite');
   const btnRotateInvite = $('btnRotateInvite');
 
+  // Archive Folder Browser & Zero-ZIP Direct Download elements
+  const archiveToolbar = $('archiveToolbar');
+  const archiveBreadcrumbs = $('archiveBreadcrumbs');
+  const chkSelectAll = $('chkSelectAll');
+  const btnRefreshArchive = $('btnRefreshArchive');
+  const btnDownloadSelected = $('btnDownloadSelected');
+  const dlSelectedLabel = $('dlSelectedLabel');
+  const btnDownloadFolder = $('btnDownloadFolder');
+  const dlFolderLabel = $('dlFolderLabel');
+  const downloadPanel = $('downloadPanel');
+  const dlTitle = $('dlTitle');
+  const dlTargetLabel = $('dlTargetLabel');
+  const dlStatusText = $('dlStatusText');
+  const dlPct = $('dlPct');
+  const dlBar = $('dlBar');
+  const dlSpeed = $('dlSpeed');
+  const dlETA = $('dlETA');
+  const dlFiles = $('dlFiles');
+  const dlBytes = $('dlBytes');
+  const dlBytesLbl = $('dlBytesLbl');
+  const btnDlPause = $('btnDlPause');
+  const btnDlCancel = $('btnDlCancel');
+
   const passcodeDialog = $('passcodeDialog');
   const passcodeForm = $('passcodeForm');
   const passcodeInput = $('passcodeInput');
@@ -60,6 +83,29 @@
   let pendingUnlockHash = null;
   let unlockBusy = false;
   let localState = { running: false, paused: false, queued: 0, active: 0 };
+
+  let browsePath = '';
+  let browseForceRefresh = false;
+  let currentListing = { folders: [], files: [], total_files: 0, total_size: 0 };
+  const selectedFolders = new Set();
+  const selectedFiles = new Set();
+  const dlState = {
+    active: false,
+    paused: false,
+    cancelled: false,
+    abortCtrl: null,
+    totalFiles: 0,
+    doneFiles: 0,
+    skippedFiles: 0,
+    failedFiles: 0,
+    totalBytes: 0,
+    doneBytes: 0,
+    inflight: new Map(),
+    startTime: 0,
+    netBytes: 0,
+    samples: [],
+    timer: null,
+  };
 
   const authState = {
     unlocked: false,
@@ -526,6 +572,7 @@
     if (PROTECTED_VIEWS.has(view) && !authState.unlocked) {
       if (lockedVault) lockedVault.hidden = false;
       $('historyTools').hidden = true;
+      if (archiveToolbar) archiveToolbar.hidden = true;
       $('historyPaging').hidden = true;
       records.replaceChildren();
       setMessage('');
@@ -623,6 +670,515 @@
     }
   }
 
+  function fmtTime(s) {
+    if (!Number.isFinite(s) || s <= 0) return '—';
+    if (s >= 86400) return Math.floor(s / 86400) + 'd ' + Math.floor((s % 86400) / 3600) + 'h';
+    if (s >= 3600) return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm';
+    if (s >= 60) return Math.floor(s / 60) + 'm ' + Math.floor(s % 60) + 's';
+    return Math.round(s) + 's';
+  }
+
+  function syncSelectionUI() {
+    const totalShown = currentListing.folders.length + currentListing.files.length;
+    const selectedCount = selectedFolders.size + selectedFiles.size;
+    if (chkSelectAll) {
+      chkSelectAll.checked = totalShown > 0 && selectedCount === totalShown;
+      chkSelectAll.indeterminate = selectedCount > 0 && selectedCount < totalShown;
+    }
+    if (btnDownloadSelected) {
+      btnDownloadSelected.disabled = selectedCount === 0;
+    }
+    if (dlSelectedLabel) {
+      dlSelectedLabel.textContent = selectedCount > 0 ? `Download Selected (${selectedCount})` : 'Download Selected';
+    }
+    if (dlFolderLabel) {
+      const folderName = browsePath ? browsePath.split('/').pop() : 'All Uploads';
+      dlFolderLabel.textContent = `Download ${folderName} (No Zip)`;
+    }
+  }
+
+  function renderBreadcrumbs() {
+    if (!archiveBreadcrumbs) return;
+    const parts = browsePath ? browsePath.split('/') : [];
+    const nodes = [];
+    const rootBtn = element('button', 'crumb-btn', 'uploads');
+    rootBtn.type = 'button';
+    if (!parts.length) rootBtn.setAttribute('aria-current', 'location');
+    rootBtn.addEventListener('click', () => {
+      if (browsePath !== '') {
+        browsePath = '';
+        refreshDetail();
+      }
+    });
+    nodes.push(rootBtn);
+
+    let acc = '';
+    parts.forEach((seg, idx) => {
+      acc = acc ? acc + '/' + seg : seg;
+      const target = acc;
+      nodes.push(element('span', 'crumb-sep', '/'));
+      const btn = element('button', 'crumb-btn', seg);
+      btn.type = 'button';
+      if (idx === parts.length - 1) btn.setAttribute('aria-current', 'location');
+      btn.addEventListener('click', () => {
+        if (browsePath !== target) {
+          browsePath = target;
+          refreshDetail();
+        }
+      });
+      nodes.push(btn);
+    });
+    archiveBreadcrumbs.replaceChildren(...nodes);
+  }
+
+  function folderRow(folder) {
+    const row = element('li', 'data-row selectable');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.className = 'row-check';
+    cb.checked = selectedFolders.has(folder.path);
+    cb.setAttribute('aria-label', 'Select folder ' + folder.name);
+    cb.addEventListener('change', () => {
+      if (cb.checked) selectedFolders.add(folder.path);
+      else selectedFolders.delete(folder.path);
+      syncSelectionUI();
+    });
+
+    const detail = element('div');
+    const openBtn = element('button', 'folder-link', folder.name);
+    openBtn.type = 'button';
+    openBtn.addEventListener('click', () => {
+      search.value = '';
+      browsePath = folder.path;
+      refreshDetail();
+    });
+    const desc = `${number.format(folder.file_count)} file(s) · ${bytes(folder.size)}`;
+    detail.append(openBtn, element('small', '', desc));
+
+    const trailing = element('div', 'data-trailing');
+    if (folder.modified) {
+      trailing.append(element('span', 'data-value', date.format(new Date(folder.modified))));
+    }
+    const dlBtn = element('button', 'icon-btn download-btn');
+    dlBtn.type = 'button';
+    dlBtn.title = 'Download entire folder directly (No Zip)';
+    dlBtn.setAttribute('aria-label', 'Download folder ' + folder.name);
+    dlBtn.append(icon('download'));
+    dlBtn.addEventListener('click', () => startDirectDownload({ folders: [folder.path], label: folder.name }));
+    trailing.append(dlBtn);
+
+    row.append(cb, icon('folder'), detail, trailing);
+    return row;
+  }
+
+  function archiveFileRow(file, showPath) {
+    const row = element('li', 'data-row selectable completed');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.className = 'row-check';
+    cb.checked = selectedFiles.has(file.path);
+    cb.setAttribute('aria-label', 'Select file ' + file.name);
+    cb.addEventListener('change', () => {
+      if (cb.checked) selectedFiles.add(file.path);
+      else selectedFiles.delete(file.path);
+      syncSelectionUI();
+    });
+
+    const detailText = [
+      showPath && file.name !== file.path ? file.path : '',
+      bytes(file.size),
+      'Ready to download',
+    ].filter(Boolean).join(' · ');
+    const detail = element('div');
+    detail.append(element('strong', '', file.name), element('small', '', detailText));
+
+    const trailing = element('div', 'data-trailing');
+    if (file.modified) {
+      trailing.append(element('span', 'data-value', date.format(new Date(file.modified))));
+    }
+    trailing.append(downloadLink(file.path, file.name));
+
+    row.append(cb, icon('check'), detail, trailing);
+    return row;
+  }
+
+  async function ensureSubDir(rootHandle, relSegments, dirCache) {
+    let key = '';
+    let dir = rootHandle;
+    for (const seg of relSegments) {
+      key = key ? key + '/' + seg : seg;
+      let cached = dirCache.get(key);
+      if (!cached) {
+        cached = dir.getDirectoryHandle(seg, { create: true });
+        dirCache.set(key, cached);
+      }
+      dir = await cached;
+    }
+    return dir;
+  }
+
+  let dlWakeLock = null;
+  async function acquireDlWakeLock() {
+    try {
+      if ('wakeLock' in navigator && !dlWakeLock && document.visibilityState === 'visible') {
+        dlWakeLock = await navigator.wakeLock.request('screen');
+        dlWakeLock.addEventListener('release', () => { dlWakeLock = null; });
+      }
+    } catch { /* ignore */ }
+  }
+  function releaseDlWakeLock() {
+    if (dlWakeLock) dlWakeLock.release().catch(() => {});
+    dlWakeLock = null;
+  }
+  window.addEventListener('beforeunload', e => {
+    if (dlState.active) {
+      e.preventDefault();
+      e.returnValue = 'A folder download is still in progress. Leave anyway?';
+      return e.returnValue;
+    }
+  });
+
+  function updateDownloadPanelUI() {
+    if (!downloadPanel || !dlState.active) return;
+    const now = performance.now();
+    if (!dlState.paused) {
+      dlState.samples.push({ t: now, b: dlState.netBytes });
+      while (dlState.samples.length > 2 && now - dlState.samples[0].t > 6000) {
+        dlState.samples.shift();
+      }
+    }
+    let inflightSum = 0;
+    dlState.inflight.forEach(v => { inflightSum += v; });
+    const totalDoneBytes = Math.min(dlState.totalBytes, dlState.doneBytes + inflightSum);
+    const pct = dlState.totalBytes > 0 ? Math.min(100, (totalDoneBytes / dlState.totalBytes) * 100) : 100;
+
+    let speed = 0;
+    if (!dlState.paused && dlState.samples.length >= 2) {
+      const a = dlState.samples[0];
+      const b = dlState.samples[dlState.samples.length - 1];
+      const dt = (b.t - a.t) / 1000;
+      if (dt > 0.3) speed = Math.max(0, (b.b - a.b) / dt);
+    }
+
+    dlBar.style.width = pct.toFixed(1) + '%';
+    dlBar.className = dlState.paused ? 'bar paused' : 'bar';
+    dlPct.textContent = pct.toFixed(pct < 10 ? 1 : 0) + '%';
+    dlSpeed.textContent = dlState.paused ? 'Paused' : bytes(speed) + '/s';
+    dlETA.textContent = (!dlState.paused && speed > 0)
+      ? fmtTime((dlState.totalBytes - totalDoneBytes) / speed)
+      : '—';
+    dlFiles.textContent = `${dlState.doneFiles + dlState.skippedFiles}/${dlState.totalFiles}`;
+    dlBytes.textContent = bytes(totalDoneBytes);
+    dlBytesLbl.textContent = `of ${bytes(dlState.totalBytes)}`;
+  }
+
+  async function startDirectDownload({ folders = [], files = [], all = false, label = 'Selected Files' }) {
+    if (dlState.active) {
+      window.SanStreamUpload?.showToast?.('A folder download is already in progress', 'info');
+      return;
+    }
+
+    let manifest;
+    try {
+      const res = await fetch('/files/manifest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ folders, files, all, refresh: true }),
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      manifest = await res.json();
+    } catch {
+      window.SanStreamUpload?.showToast?.('Could not load file list from server', 'error');
+      return;
+    }
+
+    if (!manifest.files || !manifest.files.length) {
+      window.SanStreamUpload?.showToast?.('No files found in that selection', 'info');
+      return;
+    }
+
+    // Fallback for browsers without File System Access API (Firefox/Safari or non-HTTPS remote)
+    if (typeof window.showDirectoryPicker !== 'function') {
+      const ok = window.confirm(
+        `Zero-ZIP direct folder writing requires Chrome or Edge (on localhost or https://).\n\n` +
+        `Download ${manifest.total_files} file(s) (${bytes(manifest.total_size)}) via standard browser downloads instead?`
+      );
+      if (!ok) return;
+      for (let i = 0; i < manifest.files.length; i++) {
+        const f = manifest.files[i];
+        const a = document.createElement('a');
+        a.href = '/files/download?' + new URLSearchParams({ path: f.path });
+        a.download = f.name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        await new Promise(r => setTimeout(r, 350));
+      }
+      window.SanStreamUpload?.showToast?.(`Started ${manifest.total_files} file download(s)`, 'success');
+      return;
+    }
+
+    let rootDirHandle;
+    try {
+      rootDirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+    } catch (err) {
+      if (err && err.name !== 'AbortError') {
+        window.SanStreamUpload?.showToast?.('Could not access destination folder', 'error');
+      }
+      return;
+    }
+
+    // Strip common base path cleanly so selected subfolders land neatly inside chosen directory
+    let stripPrefix = '';
+    if (folders.length === 1 && !files.length && !all) {
+      stripPrefix = folders[0].includes('/') ? folders[0].slice(0, folders[0].lastIndexOf('/') + 1) : '';
+    } else if (!all && browsePath) {
+      stripPrefix = browsePath + '/';
+    }
+
+    Object.assign(dlState, {
+      active: true,
+      paused: false,
+      cancelled: false,
+      abortCtrl: new AbortController(),
+      totalFiles: manifest.total_files,
+      doneFiles: 0,
+      skippedFiles: 0,
+      failedFiles: 0,
+      totalBytes: manifest.total_size,
+      doneBytes: 0,
+      inflight: new Map(),
+      startTime: Date.now(),
+      netBytes: 0,
+      samples: [],
+    });
+
+    acquireDlWakeLock();
+    downloadPanel.hidden = false;
+    dlTitle.textContent = `Direct Folder Download · ${label}`;
+    dlTargetLabel.textContent = `Saving directly to: ${rootDirHandle.name}/ (Zero-ZIP · byte-level resume enabled)`;
+    dlStatusText.textContent = 'Starting parallel streams…';
+    btnDlPause.textContent = 'Pause';
+    btnDlPause.disabled = false;
+    btnDlCancel.disabled = false;
+    clearInterval(dlState.timer);
+    dlState.timer = setInterval(updateDownloadPanelUI, 250);
+    updateDownloadPanelUI();
+
+    const queue = manifest.files.slice();
+    const dirCache = new Map();
+    const supportsAtomicMove = typeof window.FileSystemFileHandle !== 'undefined'
+      && typeof window.FileSystemFileHandle.prototype.move === 'function';
+    const CONCURRENCY = 4;
+
+    async function downloadSingleItem(item) {
+      const relPath = stripPrefix && item.path.startsWith(stripPrefix)
+        ? item.path.slice(stripPrefix.length)
+        : item.path;
+      const parts = relPath.split('/').filter(Boolean);
+      const fileName = parts.pop() || item.name;
+      const targetDir = await ensureSubDir(rootHandleOrThrow(rootDirHandle), parts, dirCache);
+
+      // 1) Torrent-style instant skip if final file already exists with exact byte size
+      try {
+        const existingHandle = await targetDir.getFileHandle(fileName, { create: false });
+        const existingFile = await existingHandle.getFile();
+        if (existingFile.size === item.size) {
+          dlState.skippedFiles++;
+          dlState.doneBytes += item.size;
+          dlStatusText.textContent = `Skipped (already on disk): ${fileName}`;
+          return;
+        }
+      } catch {
+        // File does not exist yet
+      }
+
+      const workName = supportsAtomicMove ? `${fileName}.sanpart` : fileName;
+      let hardFails = 0;
+
+      for (;;) {
+        while (dlState.paused && !dlState.cancelled) {
+          await new Promise(r => setTimeout(r, 250));
+        }
+        if (dlState.cancelled) {
+          if (supportsAtomicMove) {
+            await targetDir.removeEntry(workName).catch(() => {});
+          }
+          return;
+        }
+
+        // 2) Check partial .sanpart file on disk for exact byte-offset HTTP Range resume!
+        let resumeOffset = 0;
+        if (item.size > 0) {
+          try {
+            const existingWork = await targetDir.getFileHandle(workName, { create: false });
+            const wf = await existingWork.getFile();
+            if (wf.size > 0 && wf.size < item.size) {
+              resumeOffset = wf.size;
+            } else if (wf.size === item.size && supportsAtomicMove) {
+              await targetDir.removeEntry(fileName).catch(() => {});
+              await existingWork.move(fileName);
+              dlState.doneFiles++;
+              dlState.doneBytes += item.size;
+              return;
+            }
+          } catch {
+            resumeOffset = 0;
+          }
+        }
+
+        dlStatusText.textContent = resumeOffset > 0
+          ? `Resuming (${bytes(resumeOffset)}) · ${item.name}`
+          : `Downloading · ${item.name}`;
+        dlState.inflight.set(item.path, resumeOffset);
+
+        const fileAbort = new AbortController();
+        const onGlobalAbort = () => fileAbort.abort();
+        dlState.abortCtrl.signal.addEventListener('abort', onGlobalAbort, { once: true });
+
+        let writable = null;
+        let reader = null;
+        let pausedBreak = false;
+        try {
+          const headers = resumeOffset > 0 ? { Range: `bytes=${resumeOffset}-` } : {};
+          const res = await fetch('/files/download?' + new URLSearchParams({ path: item.path }), {
+            headers,
+            signal: fileAbort.signal,
+            cache: 'no-store',
+          });
+
+          if (res.status === 416) {
+            await targetDir.removeEntry(workName).catch(() => {});
+            continue;
+          }
+          if (!res.ok) {
+            const httpErr = new Error('HTTP ' + res.status);
+            httpErr.status = res.status;
+            throw httpErr;
+          }
+          if (resumeOffset > 0 && res.status !== 206) {
+            resumeOffset = 0;
+            dlState.inflight.set(item.path, 0);
+          }
+
+          const workHandle = await targetDir.getFileHandle(workName, { create: true });
+          writable = await workHandle.createWritable({ keepExistingData: resumeOffset > 0 });
+          if (resumeOffset > 0) {
+            await writable.seek(resumeOffset);
+          }
+
+          if (item.size > 0 && res.body) {
+            reader = res.body.getReader();
+            let fileBytes = resumeOffset;
+            for (;;) {
+              if (dlState.cancelled) {
+                await reader.cancel().catch(() => {});
+                await writable.abort().catch(() => {});
+                if (supportsAtomicMove) await targetDir.removeEntry(workName).catch(() => {});
+                return;
+              }
+              if (dlState.paused) {
+                // Flush partial bytes safely to disk & close connection cleanly so Cloudflare never times out while paused!
+                pausedBreak = true;
+                await reader.cancel().catch(() => {});
+                await writable.close().catch(() => {});
+                writable = null;
+                break;
+              }
+              const { value, done } = await reader.read();
+              if (done) break;
+              if (value && value.byteLength) {
+                await writable.write(value);
+                fileBytes += value.byteLength;
+                dlState.netBytes += value.byteLength;
+                dlState.inflight.set(item.path, fileBytes);
+              }
+            }
+          }
+
+          if (pausedBreak) {
+            continue;
+          }
+
+          if (writable) {
+            await writable.close();
+            writable = null;
+          }
+
+          if (supportsAtomicMove) {
+            await targetDir.removeEntry(fileName).catch(() => {});
+            await workHandle.move(fileName);
+          }
+
+          dlState.inflight.delete(item.path);
+          dlState.doneFiles++;
+          dlState.doneBytes += item.size;
+          return;
+        } catch (err) {
+          if (writable) {
+            // Close (not abort) when possible so already-written bytes are preserved for Range resume!
+            await writable.close().catch(() => {});
+          }
+          if (dlState.cancelled) {
+            dlState.inflight.delete(item.path);
+            if (supportsAtomicMove) await targetDir.removeEntry(workName).catch(() => {});
+            return;
+          }
+          if (dlState.paused) {
+            continue;
+          }
+          const fatal = err && (err.status === 401 || err.status === 403 || err.status === 404);
+          if (fatal || ++hardFails > 6) {
+            dlState.inflight.delete(item.path);
+            dlState.failedFiles++;
+            return;
+          }
+          dlStatusText.textContent = `Reconnecting (${hardFails}/6) · ${item.name}`;
+          await new Promise(r => setTimeout(r, Math.min(15000, 1500 * 2 ** (hardFails - 1))));
+        } finally {
+          dlState.abortCtrl.signal.removeEventListener('abort', onGlobalAbort);
+        }
+      }
+    }
+
+    function rootHandleOrThrow(h) { return h; }
+
+    async function dlWorker() {
+      while (queue.length > 0 && !dlState.cancelled) {
+        while (dlState.paused && !dlState.cancelled) {
+          await new Promise(r => setTimeout(r, 250));
+        }
+        if (dlState.cancelled) return;
+        const item = queue.shift();
+        if (!item) return;
+        await downloadSingleItem(item);
+      }
+    }
+
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, dlWorker));
+
+    releaseDlWakeLock();
+    clearInterval(dlState.timer);
+    dlState.active = false;
+    btnDlPause.disabled = true;
+
+    if (dlState.cancelled) {
+      dlBar.className = 'bar cancelled';
+      dlStatusText.textContent = 'Folder download cancelled';
+      window.SanStreamUpload?.showToast?.('Download cancelled', 'info');
+    } else {
+      dlBar.style.width = '100%';
+      dlBar.className = 'bar done';
+      dlPct.textContent = '100%';
+      dlSpeed.textContent = 'Done';
+      dlETA.textContent = '0s';
+      const summaryMsg = `Complete: ${dlState.doneFiles} downloaded, ${dlState.skippedFiles} skipped` +
+        (dlState.failedFiles ? `, ${dlState.failedFiles} failed` : '');
+      dlStatusText.textContent = summaryMsg;
+      window.SanStreamUpload?.showToast?.('✅ ' + summaryMsg, dlState.failedFiles ? 'error' : 'success');
+    }
+  }
+
   async function refreshDetail() {
     const requestedView = view;
     if (!['history', 'devices'].includes(requestedView)) return;
@@ -636,23 +1192,35 @@
     const options = { signal: controller.signal };
     try {
       if (requestedView === 'history') {
-        $('historyPrev').disabled = true;
-        $('historyNext').disabled = true;
-        const params = new URLSearchParams({ search: search.value, offset, limit: pageSize });
-        const { files, total } = await getJSON('/dashboard/history?' + params, options);
+        const forceRefresh = browseForceRefresh;
+        browseForceRefresh = false;
+        const params = new URLSearchParams({
+          path: browsePath,
+          search: search.value,
+          refresh: forceRefresh ? 'true' : 'false',
+        });
+        const data = await getJSON('/files/browse?' + params, options);
         if (controller.signal.aborted) return;
-        if (offset && offset >= total) {
-          offset = Math.max(0, Math.ceil(total / pageSize) - 1) * pageSize;
-          refreshDetail();
-          return;
-        }
-        records.replaceChildren(...files.map(file => completedRow(file, true)));
-        setMessage(total ? '' : search.value.trim() ? 'No completed uploads match your search.' : 'No completed uploads yet.');
-        $('historyPaging').hidden = total <= pageSize;
-        $('historyPrev').disabled = offset === 0;
-        $('historyNext').disabled = offset + files.length >= total;
-        $('historyRange').textContent = (offset + 1) + '–' + (offset + files.length) + ' of ' + total;
+
+        currentListing = data;
+        if (archiveToolbar) archiveToolbar.hidden = false;
+        $('historyPaging').hidden = true;
+        renderBreadcrumbs();
+
+        const rows = [
+          ...(data.folders || []).map(fld => folderRow(fld)),
+          ...(data.files || []).map(file => archiveFileRow(file, !!data.search)),
+        ];
+        records.replaceChildren(...rows);
+        syncSelectionUI();
+
+        setMessage(rows.length
+          ? ''
+          : data.search
+            ? 'No files match your search.'
+            : 'This folder is empty. Uploaded or manually pasted files will appear here.');
       } else {
+        if (archiveToolbar) archiveToolbar.hidden = true;
         const devices = await getJSON('/dashboard/devices', options);
         if (controller.signal.aborted) return;
         records.replaceChildren(...devices.map(device => record(
@@ -708,6 +1276,7 @@
       if (PROTECTED_VIEWS.has(view) && !authState.unlocked) {
         if (securityBar) securityBar.hidden = true;
         $('historyTools').hidden = true;
+        if (archiveToolbar) archiveToolbar.hidden = true;
         $('historyPaging').hidden = true;
         records.replaceChildren();
         setMessage('');
@@ -717,6 +1286,7 @@
         if (lockedVault) lockedVault.hidden = true;
         if (securityBar) securityBar.hidden = !authState.unlocked;
         $('historyTools').hidden = view !== 'history';
+        if (archiveToolbar) archiveToolbar.hidden = view !== 'history';
         $('historyPaging').hidden = true;
         records.replaceChildren();
         setMessage('Loading…');
@@ -727,6 +1297,7 @@
       if (pageActions) pageActions.hidden = true;
       if (securityBar) securityBar.hidden = true;
       if (lockedVault) lockedVault.hidden = true;
+      if (archiveToolbar) archiveToolbar.hidden = true;
     }
 
     if (moveFocus) {
@@ -816,6 +1387,57 @@
   chkInviteOnly?.addEventListener('change', toggleInviteOnly);
   btnCopyInvite?.addEventListener('click', copyInviteLink);
   btnRotateInvite?.addEventListener('click', rotateInviteLink);
+
+  // Archive browser & direct folder download controls
+  btnRefreshArchive?.addEventListener('click', () => {
+    browseForceRefresh = true;
+    refreshDetail();
+    refreshSummary();
+    window.SanStreamUpload?.showToast?.('Refreshed uploads folder', 'info');
+  });
+  chkSelectAll?.addEventListener('change', () => {
+    const check = chkSelectAll.checked;
+    currentListing.folders.forEach(f => {
+      if (check) selectedFolders.add(f.path);
+      else selectedFolders.delete(f.path);
+    });
+    currentListing.files.forEach(f => {
+      if (check) selectedFiles.add(f.path);
+      else selectedFiles.delete(f.path);
+    });
+    records.querySelectorAll('.row-check').forEach(el => { el.checked = check; });
+    syncSelectionUI();
+  });
+  btnDownloadSelected?.addEventListener('click', () => {
+    startDirectDownload({
+      folders: [...selectedFolders],
+      files: [...selectedFiles],
+      label: `${selectedFolders.size + selectedFiles.size} Selected Item(s)`,
+    });
+  });
+  btnDownloadFolder?.addEventListener('click', () => {
+    if (browsePath) {
+      startDirectDownload({ folders: [browsePath], label: browsePath.split('/').pop() });
+    } else {
+      startDirectDownload({ all: true, label: 'All Uploads' });
+    }
+  });
+  btnDlPause?.addEventListener('click', () => {
+    if (!dlState.active) return;
+    dlState.paused = !dlState.paused;
+    btnDlPause.textContent = dlState.paused ? 'Resume' : 'Pause';
+    dlStatusText.textContent = dlState.paused ? 'Download paused' : 'Resuming…';
+    updateDownloadPanelUI();
+  });
+  btnDlCancel?.addEventListener('click', () => {
+    if (!dlState.active) {
+      downloadPanel.hidden = true;
+      return;
+    }
+    dlState.cancelled = true;
+    dlState.paused = false;
+    dlState.abortCtrl?.abort();
+  });
 
   // Hero "Upload Now" smart action
   $('uploadNow').addEventListener('click', () => {

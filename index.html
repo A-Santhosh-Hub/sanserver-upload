@@ -59,7 +59,7 @@
         <div class="organization-menu">
           <strong>ALP Astrology Office</strong>
           <a href="#transfers">Active Transfers</a>
-          <a href="#history">Upload History</a>
+          <a href="#history">Files &amp; Downloads</a>
           <a href="#devices">Connected Devices</a>
           <a href="#storage">Server Storage</a>
           <button type="button" class="menu-action" id="btnMenuAuth"><svg class="icon" aria-hidden="true"><use id="menuAuthUse" href="#i-lock"/></svg><span id="menuAuthLabel">Unlock Admin</span></button>
@@ -73,9 +73,10 @@
       <div class="hero-copy">
         <p class="eyebrow">Secure <span>•</span> Fast <span>•</span> Reliable</p>
         <h1 id="homeTitle">File <em>Transfers</em></h1>
-        <p class="hero-description">Send files and folders to the ALP Astrology server.</p>
+        <p class="hero-description">Upload or download whole shoot folders directly — zero cloud double-data, zero zipping.</p>
         <div class="hero-actions">
           <button type="button" class="action action-red" id="uploadNow"><svg class="icon" aria-hidden="true"><use href="#i-upload"/></svg>Upload Now</button>
+          <a class="action action-white" href="#history"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download Files</a>
           <a class="action action-white" href="#transfers"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>View Transfers</a>
         </div>
       </div>
@@ -129,6 +130,47 @@
         <label for="historySearch">Search upload history</label>
         <input id="historySearch" type="search" placeholder="Search by file or folder name" maxlength="250">
       </search>
+      <div class="archive-toolbar" id="archiveToolbar" hidden>
+        <nav class="breadcrumbs" id="archiveBreadcrumbs" aria-label="Folder path"></nav>
+        <div class="archive-actions">
+          <label class="select-all-toggle">
+            <input type="checkbox" id="chkSelectAll">
+            <span>Select All</span>
+          </label>
+          <button type="button" class="button button-neutral btn-sm" id="btnRefreshArchive" title="Rescan uploads folder for newly pasted files">
+            <svg class="icon" aria-hidden="true"><use href="#i-refresh"/></svg>Refresh
+          </button>
+          <button type="button" class="button button-neutral btn-sm" id="btnDownloadSelected" disabled>
+            <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span id="dlSelectedLabel">Download Selected</span>
+          </button>
+          <button type="button" class="button button-primary btn-sm" id="btnDownloadFolder">
+            <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span id="dlFolderLabel">Download Folder (No Zip)</span>
+          </button>
+        </div>
+      </div>
+      <section class="download-panel" id="downloadPanel" aria-label="Direct folder download progress" hidden>
+        <div class="dl-head">
+          <div>
+            <strong id="dlTitle">Downloading Folder Directly (Zero-ZIP)</strong>
+            <small id="dlTargetLabel">Preparing…</small>
+          </div>
+          <div class="dl-controls">
+            <button type="button" class="button button-neutral btn-sm" id="btnDlPause">Pause</button>
+            <button type="button" class="button button-neutral btn-sm" id="btnDlCancel">Cancel</button>
+          </div>
+        </div>
+        <div class="progress-header">
+          <span class="progress-label" id="dlStatusText">Starting…</span>
+          <span class="progress-pct" id="dlPct">0%</span>
+        </div>
+        <div class="track" aria-hidden="true"><div class="bar" id="dlBar"></div></div>
+        <div class="stats show dl-stats">
+          <div class="stat-box"><div class="stat-val" id="dlSpeed">0 MB/s</div><div class="stat-lbl">Speed</div></div>
+          <div class="stat-box"><div class="stat-val" id="dlETA">—</div><div class="stat-lbl">ETA</div></div>
+          <div class="stat-box"><div class="stat-val" id="dlFiles">0/0</div><div class="stat-lbl">Files</div></div>
+          <div class="stat-box"><div class="stat-val" id="dlBytes">0 B</div><div class="stat-lbl" id="dlBytesLbl">Downloaded</div></div>
+        </div>
+      </section>
       <p class="page-message" id="pageMessage" role="status" hidden></p>
       <ul class="data-list" id="pageRecords"></ul>
       <div class="paging" id="historyPaging" hidden>

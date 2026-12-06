@@ -605,11 +605,56 @@ async def flush_loop() -> None:
                 persist(s, force=True)
 
 
+_SKIP_JUNK_RE = re.compile(r"^(\.gitkeep|\.DS_Store|Thumbs\.db|desktop\.ini|\._.+|.*\.sanpart)$", re.IGNORECASE)
+_last_uploads_sig: tuple | None = None
+
+
+def scan_uploads_signature() -> tuple:
+    """Fast signature of uploads/ to auto-detect manually pasted folders/videos."""
+    f_count = 0
+    d_count = 0
+    total_sz = 0
+    max_mtime = 0
+    for root, dirs, files in os.walk(UPLOAD_DIR):
+        d_count += len(dirs)
+        for name in files:
+            if _SKIP_JUNK_RE.match(name):
+                continue
+            p = Path(root) / name
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            f_count += 1
+            total_sz += st.st_size
+            if st.st_mtime_ns > max_mtime:
+                max_mtime = st.st_mtime_ns
+    return (d_count, f_count, total_sz, max_mtime)
+
+
+async def watch_uploads_loop() -> None:
+    """Broadcast real-time SSE updates whenever files are manually pasted into uploads/."""
+    global _last_uploads_sig
+    while True:
+        try:
+            sig = await run_in_threadpool(scan_uploads_signature)
+            if _last_uploads_sig is not None and sig != _last_uploads_sig:
+                notify_dashboard(invalidate=True)
+            _last_uploads_sig = sig
+        except Exception as e:
+            print(f"[WARN] uploads watcher: {e}")
+        await asyncio.sleep(3)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     load_security_config()
     load_sessions()
-    tasks = [asyncio.create_task(cleanup_loop()), asyncio.create_task(flush_loop())]
+    tasks = [
+        asyncio.create_task(cleanup_loop()),
+        asyncio.create_task(flush_loop()),
+        asyncio.create_task(watch_uploads_loop()),
+    ]
     yield
     for t in tasks:
         t.cancel()
@@ -1428,6 +1473,8 @@ def scan_uploads() -> list[dict]:
     out = []
     for root, _dirs, files in os.walk(UPLOAD_DIR):
         for name in files:
+            if _SKIP_JUNK_RE.match(name):
+                continue
             p = Path(root) / name
             if os.path.islink(lp(p)):
                 continue
@@ -1452,8 +1499,21 @@ async def list_files(request: Request, limit: int = Query(default=5000, ge=1, le
     return (await run_in_threadpool(scan_uploads))[:limit]
 
 
+def _stream_file_range(path_str: str, start: int, end: int, chunk_bytes: int = 2 * MiB):
+    with open(path_str, "rb") as f:
+        f.seek(start)
+        remaining = end - start + 1
+        while remaining > 0:
+            data = f.read(min(chunk_bytes, remaining))
+            if not data:
+                break
+            remaining -= len(data)
+            yield data
+
+
 @app.get("/files/download")
 async def download_file(request: Request, path: str = Query(..., min_length=1, max_length=1000)):
+    """Admin-only: Stream a file with HTTP Range (206 Partial Content) support for resumable 4GB+ downloads."""
     require_admin(request)
     segments = [p for p in re.split(r"[\\/]+", path) if p and p not in (".", "..")]
     if not segments:
@@ -1462,14 +1522,178 @@ async def download_file(request: Request, path: str = Query(..., min_length=1, m
     if not _inside_uploads(target) or not os.path.isfile(lp(target)):
         raise HTTPException(404, "File not found")
 
+    file_size = os.path.getsize(lp(target))
     ascii_fallback = re.sub(r'[^A-Za-z0-9._ -]', '_', target.name) or "download.bin"
     encoded_name = quote(target.name)
-    headers = {
+    base_headers = {
         "Content-Disposition": f"attachment; filename=\"{ascii_fallback}\"; filename*=UTF-8''{encoded_name}",
         "Content-Security-Policy": "sandbox",
         "X-Content-Type-Options": "nosniff",
+        "Accept-Ranges": "bytes",
     }
-    return FileResponse(lp(target), media_type="application/octet-stream", headers=headers)
+
+    range_hdr = request.headers.get("range")
+    if range_hdr and range_hdr.startswith("bytes="):
+        spec = range_hdr[6:].split(",", 1)[0].strip()
+        if "-" not in spec:
+            raise HTTPException(416, "Invalid Range header")
+        s_str, e_str = spec.split("-", 1)
+        try:
+            if s_str == "":
+                suffix = int(e_str)
+                start = max(0, file_size - suffix)
+                end = file_size - 1
+            else:
+                start = int(s_str)
+                end = int(e_str) if e_str else file_size - 1
+        except ValueError:
+            raise HTTPException(416, "Invalid Range values")
+        if file_size == 0 or start < 0 or start >= file_size or end < start:
+            raise HTTPException(416, "Requested range not satisfiable", headers={"Content-Range": f"bytes */{file_size}"})
+        end = min(end, file_size - 1)
+        length = end - start + 1
+        headers = {
+            **base_headers,
+            "Content-Range": f"bytes {start}-{end}/{file_size}",
+            "Content-Length": str(length),
+        }
+        return StreamingResponse(
+            _stream_file_range(lp(target), start, end),
+            status_code=206,
+            media_type="application/octet-stream",
+            headers=headers,
+        )
+
+    return FileResponse(lp(target), media_type="application/octet-stream", headers=base_headers)
+
+
+@app.post("/files/manifest")
+async def files_manifest(request: Request, payload: dict = Body(default={})):
+    """Admin-only: Return recursive file list for selected folders/files for zero-zip torrent-style folder download."""
+    require_admin(request)
+    global _inventory_until
+    if payload.get("refresh"):
+        _inventory_until = 0.0
+    all_files = await dashboard_inventory()
+
+    req_folders = [
+        str(f).strip("/\\") for f in (payload.get("folders") or []) if isinstance(f, str)
+    ]
+    req_files = set(
+        str(f).strip("/\\") for f in (payload.get("files") or []) if isinstance(f, str)
+    )
+    include_all = bool(payload.get("all"))
+
+    selected = []
+    seen = set()
+    for f in all_files:
+        p = f["path"]
+        match = include_all or (p in req_files)
+        if not match:
+            for fld in req_folders:
+                if fld == "" or p.startswith(fld + "/"):
+                    match = True
+                    break
+        if match and p not in seen:
+            seen.add(p)
+            selected.append({"path": p, "name": f["name"], "size": f["size"]})
+
+    selected.sort(key=lambda x: x["path"])
+    total_size = sum(x["size"] for x in selected)
+    return {"files": selected, "total_files": len(selected), "total_size": total_size}
+
+
+@app.get("/files/browse")
+async def browse_files(
+    request: Request,
+    path: str = Query("", max_length=500),
+    search: str = Query("", max_length=250),
+    refresh: bool = Query(False),
+):
+    """Admin-only: Browse folders & files inside uploads/ with folder totals & manual paste refresh."""
+    require_admin(request)
+    global _inventory_until
+    if refresh:
+        _inventory_until = 0.0
+    all_files = await dashboard_inventory()
+
+    clean_path = "/".join(p for p in re.split(r"[\\/]+", path or "") if p and p not in (".", ".."))
+    term = search.strip().casefold()
+
+    if term:
+        matched_files = [f for f in all_files if term in f["path"].casefold()]
+        return {
+            "path": clean_path,
+            "search": search.strip(),
+            "folders": [],
+            "files": matched_files[:500],
+            "total_files": len(matched_files),
+            "total_size": sum(f["size"] for f in matched_files),
+        }
+
+    prefix = (clean_path + "/") if clean_path else ""
+    folder_map: dict[str, dict] = {}
+    direct_files: list[dict] = []
+
+    # Include empty subdirectories pasted manually into uploads/
+    target_dir = UPLOAD_DIR.joinpath(*clean_path.split("/")) if clean_path else UPLOAD_DIR
+    if _inside_uploads(target_dir) and os.path.isdir(lp(target_dir)):
+        try:
+            for entry in os.scandir(lp(target_dir)):
+                if entry.is_dir(follow_symlinks=False) and not _SKIP_JUNK_RE.match(entry.name):
+                    sub_path = prefix + entry.name
+                    try:
+                        mtime_iso = datetime.fromtimestamp(entry.stat().st_mtime).isoformat()
+                    except OSError:
+                        mtime_iso = ""
+                    folder_map[sub_path] = {
+                        "name": entry.name,
+                        "path": sub_path,
+                        "file_count": 0,
+                        "size": 0,
+                        "modified": mtime_iso,
+                    }
+        except OSError:
+            pass
+
+    for f in all_files:
+        p = f["path"]
+        if prefix and not p.startswith(prefix):
+            continue
+        rest = p[len(prefix):]
+        if "/" in rest:
+            sub = rest.split("/", 1)[0]
+            sub_path = prefix + sub
+            entry = folder_map.get(sub_path)
+            if entry is None:
+                entry = {
+                    "name": sub,
+                    "path": sub_path,
+                    "file_count": 0,
+                    "size": 0,
+                    "modified": f["modified"],
+                }
+                folder_map[sub_path] = entry
+            entry["file_count"] += 1
+            entry["size"] += f["size"]
+            if f["modified"] > entry["modified"]:
+                entry["modified"] = f["modified"]
+        else:
+            direct_files.append(f)
+
+    folders = sorted(folder_map.values(), key=lambda x: x["name"].casefold())
+    direct_files.sort(key=lambda x: x["name"].casefold())
+    total_size = sum(fld["size"] for fld in folders) + sum(f["size"] for f in direct_files)
+    total_count = sum(fld["file_count"] for fld in folders) + len(direct_files)
+
+    return {
+        "path": clean_path,
+        "search": "",
+        "folders": folders,
+        "files": direct_files,
+        "total_files": total_count,
+        "total_size": total_size,
+    }
 
 
 _inventory_lock = asyncio.Lock()
@@ -1692,8 +1916,12 @@ async def upload_history(
     search: str = Query("", max_length=250),
     offset: int = Query(0, ge=0),
     limit: int = Query(25, ge=1, le=100),
+    refresh: bool = Query(False),
 ):
     require_admin(request)
+    global _inventory_until
+    if refresh:
+        _inventory_until = 0.0
     files = await dashboard_inventory()
     term = search.strip().casefold()
     if term:

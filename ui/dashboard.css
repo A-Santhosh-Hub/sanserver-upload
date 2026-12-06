@@ -301,6 +301,24 @@ dialog.passcode-dialog::backdrop { background: rgba(13, 17, 26, .58); backdrop-f
 .history-tools { display: grid; gap: 5px; max-width: 410px; margin-top: 20px; }
 .history-tools label { font-weight: 700; }
 .history-tools input { min-width: 0; padding: 9px 11px; color: var(--ink); border: 1px solid #a6abb8; border-radius: 5px; background: white; }
+.archive-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-top: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #f4f5f9; }
+.breadcrumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; min-width: 0; }
+.crumb-btn { border: 0; background: transparent; padding: 4px 7px; border-radius: 4px; color: var(--deep-red); font-weight: 740; }
+.crumb-btn:hover { background: #fae8ec; }
+.crumb-btn[aria-current="location"] { color: var(--ink); background: white; box-shadow: 0 1px 2px #00000014; cursor: default; }
+.crumb-sep { color: var(--muted); opacity: .6; }
+.archive-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.select-all-toggle { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid #cfd4e0; border-radius: 6px; background: white; font-size: 13px; font-weight: 700; cursor: pointer; user-select: none; }
+.select-all-toggle input, .row-check { width: 16px; height: 16px; accent-color: var(--red); cursor: pointer; margin: 0; }
+.data-row.selectable { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+.folder-link { display: inline-block; border: 0; background: transparent; padding: 0; text-align: left; font-weight: 760; color: var(--ink); }
+.folder-link:hover { color: var(--deep-red); text-decoration: underline; }
+.download-panel { margin-top: 16px; padding: 14px 16px; border: 1px solid #c6e6d4; border-radius: 10px; background: linear-gradient(145deg, #f3fbf6, #ffffff); display: grid; gap: 10px; }
+.dl-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.dl-head strong { display: block; font-size: 15px; color: #064e2e; }
+.dl-head small { display: block; font-size: 12px; color: #2f684e; }
+.dl-controls { display: flex; gap: 8px; }
+.dl-stats { margin-top: 2px; }
 .paging { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 15px; }
 .page-message { padding: 13px 0; }
 
